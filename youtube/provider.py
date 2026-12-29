@@ -23,6 +23,7 @@ from music_assistant_models.media_items import (
     Album,
     Artist,
     AudioFormat,
+    BrowseFolder,
     ItemMapping,
     MediaItemImage,
     MediaItemLink,
@@ -35,6 +36,7 @@ from music_assistant_models.media_items import (
 from music_assistant_models.streamdetails import StreamDetails
 
 from music_assistant.controllers.cache import BYPASS_CACHE
+from music_assistant.controllers.music.constants import CACHE_CATEGORY_LISTINGS
 from music_assistant.helpers.util import install_package
 from music_assistant.models.music_provider import MusicProvider
 
@@ -56,6 +58,7 @@ PO_TOKEN_PLUGIN = "bgutil-ytdlp-pot-provider"
 MAX_STREAMS = 128
 MAX_METADATA = 1024
 MAX_PLAYLISTS = 8
+BROWSE_CONCURRENCY = 3
 PLAYLIST_TTL = 10 * 60
 MAX_MIXES = 32
 MIX_TTL = 15 * 60
@@ -126,6 +129,16 @@ class YouTubeVideoProvider(MusicProvider):
         self._artist_names: dict[str, str] = {}
         self._prefetch_sem = asyncio.Semaphore(PREFETCH_CONCURRENCY)
         self._search_gen = 0
+        self._browse_sem = asyncio.Semaphore(BROWSE_CONCURRENCY)
+        self._browse_path = f"{self.instance_id}://playlists"
+        self._browse_ids = self._configured_playlists()
+        # MA caches folder contents by path across reloads, even after removing a URL.
+        try:
+            await self.mass.cache.delete(
+                None, category=CACHE_CATEGORY_LISTINGS, provider=self._browse_path
+            )
+        except Exception as err:
+            self.logger.warning("Could not clear YouTube Browse cache (%s)", type(err).__name__)
         if pot_url is None:
             return
         try:
@@ -199,6 +212,45 @@ class YouTubeVideoProvider(MusicProvider):
             # A change in the playlist search response must not hide video results.
             self.logger.warning("YouTube playlist search failed (%s)", type(err).__name__)
         return list(results.values())
+
+    # ------------------------------------------------------------- browse
+
+    def _configured_playlists(self) -> list[str]:
+        """Keep the first occurrence of each playlist, in configuration order."""
+        ids: dict[str, None] = {}
+        value = self.config.get_value(config.CONF_BROWSE_PLAYLISTS)
+        for line, text in enumerate(str(value or "").splitlines(), 1):
+            if key := playlists.configured_id(text):
+                ids[key] = None
+            elif text.strip():
+                self.logger.warning("Ignoring invalid YouTube playlist on line %d", line)
+        return list(ids)
+
+    async def browse(self, path: str) -> list[BrowseFolder | Playlist]:
+        """Expose configured public playlists independently of text search."""
+        if path == f"{self.instance_id}://":
+            return [BrowseFolder(
+                item_id="playlists", provider=self.instance_id, path=self._browse_path,
+                name="My playlists", translation_key="my_playlists", is_playable=False,
+            )]
+        if path != self._browse_path:
+            return []
+        items = await asyncio.gather(*(self._browse_playlist(key) for key in self._browse_ids))
+        return [item for item in items if item is not None]
+
+    async def _browse_playlist(self, key: str) -> Playlist | None:
+        """Reuse full snapshots when available. Skip a failed preview in isolation."""
+        try:
+            cached = self._playlists.get(key)
+            if cached and cached[0] > time.monotonic() and not BYPASS_CACHE.get():
+                info = cached[1].info
+            else:
+                async with self._browse_sem:
+                    info = await asyncio.to_thread(playlists.load_preview, self._extractor, key)
+            return info.as_playlist(self.domain, self.instance_id)
+        except Exception as err:
+            self.logger.warning("Skipping YouTube playlist %s in Browse (%s)", key, type(err).__name__)
+            return None
 
     # ------------------------------------------------------------- public playlists
 

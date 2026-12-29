@@ -91,8 +91,10 @@ class YouTubeExtractor:
             origin = "playlist_search"
             opts.update(socket_timeout=4, extractor_retries=0)
         elif src.startswith("https://www.youtube.com/playlist?"):
-            origin = "playlist"
-        if origin in ("playlist_search", "playlist"):
+            origin = "playlist_preview" if max_items == 1 else "playlist"
+            if origin == "playlist_preview":
+                opts.update(socket_timeout=5, extractor_retries=0)
+        if origin in ("playlist_search", "playlist_preview", "playlist"):
             # Never expose account playlists, even when playback uses a cookie.
             opts.pop("cookiefile", None)
         with self._yt_dlp.YoutubeDL(opts) as ydl:
