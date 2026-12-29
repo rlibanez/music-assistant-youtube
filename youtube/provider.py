@@ -6,6 +6,7 @@ import asyncio
 import importlib
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -70,6 +71,8 @@ PREFETCH_CONCURRENCY = 2
 PREFETCH_DELAY = 1.0
 STREAM_MIN_REMAINING = 600  # re-resolve if a cached url expires within 10 min
 DEFAULT_STREAM_URL_EXPIRATION = 3600
+MAX_STREAM_WAIT = 45.0  # seconds
+MIN_AVAILABILITY_VERSION = (2025, 12, 8)
 
 
 def _remember(cache: dict, key: str, value: Any, limit: int) -> None:
@@ -102,6 +105,12 @@ class YouTubeVideoProvider(MusicProvider):
             yt_dlp = await asyncio.to_thread(importlib.import_module, "yt_dlp")
         except ImportError as err:
             raise SetupFailedError("Package yt_dlp failed to install") from err
+        # Early yt-dlp releases set a fixed delay even for videos without pre-roll.
+        version = getattr(getattr(yt_dlp, "version", None), "__version__", "")
+        date = re.match(r"(\d{4})\.(\d{1,2})\.(\d{1,2})(?:\.|$)", str(version))
+        self._use_available_at = (
+            date is not None and tuple(map(int, date.groups())) >= MIN_AVAILABILITY_VERSION
+        )
         self._metadata_mode = self.config.get_value(
             config.CONF_METADATA_MODE, config.DEFAULT_METADATA_MODE
         )
@@ -487,6 +496,29 @@ class YouTubeVideoProvider(MusicProvider):
 
     # ------------------------------------------------------------- streaming
 
+    def _availability_delay(self, fmt: dict, event: dict) -> float:
+        """Check the selected audio URL's absolute start time at the point of use."""
+        if not self._use_available_at:
+            event["availability"] = "unsupported"
+            return 0.0
+        if fmt.get("available_at") is None:
+            event["availability"] = "missing"
+            return 0.0
+        try:
+            available_at = float(fmt["available_at"])
+        except (TypeError, ValueError, OverflowError):
+            available_at = math.nan
+        if not math.isfinite(available_at):
+            event["availability"] = "invalid"
+            return 0.0
+        delay = max(0.0, available_at - time.time())
+        if delay > MAX_STREAM_WAIT:
+            # A partial wait would still hand MA a URL before its reported start.
+            event["availability"] = "over_limit"
+            return 0.0
+        event["available_in_ms"] = round(delay * 1000)
+        return delay
+
     async def get_stream_details(self, item_id: str, media_type: MediaType) -> StreamDetails:
         """Return stream details (direct googlevideo url) for a video."""
         cached = self._streams.get(item_id)
@@ -498,6 +530,15 @@ class YouTubeVideoProvider(MusicProvider):
             else:
                 fmt, expires_at, _ = await self._resolve(item_id, origin="playback")
             event["format"] = fmt.get("format_id")
+            # download=False skips yt-dlp's own wait. Keep it outside shared
+            # resolution so prefetch and metadata never have to wait for playback.
+            event["wait_ms"] = 0
+            if delay := self._availability_delay(fmt, event):
+                start = time.perf_counter()
+                try:
+                    await asyncio.sleep(delay)
+                finally:
+                    event["wait_ms"] = round((time.perf_counter() - start) * 1000)
             return StreamDetails(
                 provider=self.instance_id,
                 item_id=item_id,
@@ -538,6 +579,8 @@ class YouTubeVideoProvider(MusicProvider):
         with self._extractor.timed("resolve", video_id, origin=origin) as event:
             info, fmt = await asyncio.to_thread(self._extractor.full_extract, video_id, origin)
             event["format"] = fmt.get("format_id")
+            if self._extractor.diagnostics:
+                self._availability_delay(fmt, event)
         now = time.time()
         # Apply the safety margin to YouTube's deadline, never to the user's shorter TTL.
         expiry = parse_qs(urlparse(fmt["url"]).query).get("expire", [""])[0]

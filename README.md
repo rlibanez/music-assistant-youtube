@@ -302,6 +302,8 @@ The pinned dependencies apply only to tests. The suite uses the real yt-dlp
 format selector and Music Assistant models with simulated server and network
 responses. It runs offline after installation and needs no YouTube credentials.
 It also checks English and Spanish settings and the fallback for other languages.
+Stream timing tests use a simulated clock to cover preloading, cached and fresh
+URLs, cancellation, and compatibility with older yt-dlp versions.
 
 ## How it works
 | Step | What happens |
@@ -313,10 +315,27 @@ It also checks English and Spanish settings and the fallback for other languages
 
 `yt-dlp[default]` is installed at startup. The PO Token plugin is only requested when enabled.
 
+### When a stream URL becomes available
+
+YouTube can return HTTP 403 if a player opens an audio URL too early. With
+yt-dlp 2025.12.08 or later, the provider checks the selected audio format's
+`available_at` timestamp just before handing the URL to Music Assistant.
+It waits only for the time left, even on a cache hit. Search, metadata lookups
+and preloading can finish while the URL is still pending. For example, if
+the URL becomes available after five seconds and preloading gave it a
+three-second head start, playback waits two seconds. Reusing the same URL
+after that adds no delay.
+
+Some older yt-dlp versions reported a fixed delay for every track. The provider
+hands over the URL immediately if the version is older or unrecognized, the
+timestamp is missing or invalid, or the remaining delay exceeds 45 seconds.
+
 ## Known limitations
 - Audio only (MA has no video playback).
 - Unofficial and unsupported: a future MA version may change internal APIs and break it.
 - Live streams and upcoming premieres are skipped.
+- HTTP 403 errors can still occur if YouTube refuses the URL for another reason
+  or the provider has no usable start time.
 
 ## License
 [Apache-2.0](LICENSE), the same license as Music Assistant. See [NOTICE](NOTICE) for attributions.
@@ -338,7 +357,12 @@ Match start and end by id. Durations are in milliseconds and overlap, so
 do not add them together. Video IDs are logged and can reveal listening history.
 
 - `stream` measures MA's request for stream details. A hit reuses the URL.
-  A miss or stale entry needs resolution. ttl_s reports remaining reuse time.
+  A miss or stale entry needs resolution. `ttl_s` reports remaining reuse time
+  at the start of the request. `wait_ms` measures time spent waiting for availability.
+- Compare `available_in_ms` on the `resolve` and `stream` end lines for the same
+  video. It shows the time remaining until the reported start at each check. A zero
+  means the reported start time has passed. If the check is skipped, look for
+  `availability=unsupported` (yt-dlp version), `missing`, `invalid` or `over_limit`.
 - `join` waits for an existing resolution instead of starting another.
 - `resolve` includes worker scheduling, yt-dlp setup, extraction and format selection.
 - `yt-dlp.full` times the actual extract_info call for playback, metadata,
