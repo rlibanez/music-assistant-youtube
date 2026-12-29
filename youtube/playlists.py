@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlencode
 
 from music_assistant_models.enums import ImageType, LinkType
 from music_assistant_models.errors import MediaNotFoundError, ResourceTemporarilyUnavailable
@@ -32,30 +32,6 @@ def search_url(query: str) -> str:
     return "https://www.youtube.com/results?" + urlencode(
         {"search_query": query, "sp": "EgIQAw=="}
     )
-
-
-def configured_id(value: str) -> str | None:
-    """Keep the original case. Never pass a user-supplied URL to the extractor."""
-    value = value.strip()
-    if PLAYLIST_ID.fullmatch(value):
-        return value
-    try:
-        parts = urlsplit(value)
-    except ValueError:
-        return None
-    if parts.scheme not in ("https", "http"):
-        return None
-    host = parts.netloc.lower()
-    if host == "youtu.be":
-        if not _VIDEO_ID.fullmatch(parts.path.strip("/")):
-            return None
-    elif host in ("youtube.com", "www.youtube.com", "music.youtube.com", "m.youtube.com"):
-        if parts.path.rstrip("/") not in ("/playlist", "/watch"):
-            return None
-    else:
-        return None
-    ids = parse_qs(parts.query, keep_blank_values=True).get("list", [])
-    return ids[0] if len(ids) == 1 and PLAYLIST_ID.fullmatch(ids[0]) else None
 
 
 def playlist_url(playlist_id: str) -> str:
@@ -115,25 +91,14 @@ class PlaylistSnapshot:
     entries: list[dict[str, Any]]
 
 
-def _public_info(raw: Any, playlist_id: str) -> PlaylistInfo:
-    """Require explicit public visibility on direct playlist lookups."""
+def load_playlist(extractor: YouTubeExtractor, playlist_id: str) -> PlaylistSnapshot:
+    """Extract a finite list once in a worker. Never resolve individual videos here."""
+    raw = extractor.flat_extract(playlist_url(playlist_id), None, True)
     if not isinstance(raw, dict) or not raw:
         raise ResourceTemporarilyUnavailable("Could not retrieve YouTube playlist")
     info = PlaylistInfo.parse(raw)
     if not info or info.item_id != playlist_id or raw.get("availability") != "public":
         raise MediaNotFoundError("YouTube playlist is unavailable or not public")
-    return info
-
-
-def load_preview(extractor: YouTubeExtractor, playlist_id: str) -> PlaylistInfo:
-    """Get title, owner and image without loading subsequent YouTube pages."""
-    return _public_info(extractor.flat_extract(playlist_url(playlist_id), 1, True), playlist_id)
-
-
-def load_playlist(extractor: YouTubeExtractor, playlist_id: str) -> PlaylistSnapshot:
-    """Extract a finite list once in a worker. Never resolve individual videos here."""
-    raw = extractor.flat_extract(playlist_url(playlist_id), None, True)
-    info = _public_info(raw, playlist_id)
     if not isinstance(raw.get("entries"), list):
         raise ResourceTemporarilyUnavailable("Incomplete YouTube playlist response")
     entries = []

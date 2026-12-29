@@ -4,8 +4,8 @@
   },
   "media": {
     "folder": {
-      "my_playlists": {
-        "name": "Mis listas de reproducción"
+      "playlists": {
+        "name": "Listas de reproducción"
       }
     }
   },
@@ -34,11 +34,7 @@
     },
     "youtube_playlists": {
       "label": "Buscar listas de reproducción de YouTube",
-      "description": "Incluye listas de reproducción públicas de YouTube en los resultados de búsqueda. Desactiva esta opción para evitar la consulta adicional. Las recomendaciones de YouTube Mix se configuran por separado."
-    },
-    "browse_playlists": {
-      "label": "Listas de reproducción en Explorar",
-      "description": "Pega un enlace de lista pública de YouTube o un identificador PL por línea. Guarda los cambios para verlas en Explorar → YouTube → Mis listas de reproducción. Todos los usuarios con acceso a este origen podrán verlas."
+      "description": "Incluye listas de reproducción públicas de YouTube en los resultados de búsqueda. Desactiva esta opción para evitar la consulta adicional. Las listas guardadas siguen disponibles en Explorar → YouTube → Listas de reproducción. Las recomendaciones de YouTube Mix se configuran por separado."
     },
     "prefetch_count": {
       "label": "Resultados que se precargan",

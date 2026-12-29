@@ -7,8 +7,8 @@ adds configurable audio selection, URL caching, diagnostics and Spanish translat
 - **Native MA search:** results appear in MA's normal search, in their own "YouTube" section.
 - **Public playlists** appear in All and Playlists searches by default. Search by name,
   open a playlist and use MA's play, shuffle or queue controls.
-- **Browse → YouTube → My playlists** gives you quick access to the public
-  playlist links you save in the provider settings.
+- **Browse → YouTube → Playlists** shows playlists you save to the Music Assistant
+  library from this provider.
 - **Video links** (`watch`, `youtu.be`, `shorts`, `music.youtube.com`) open the video if
   the search client and server preserve its ID. MA 2.11.3 can lowercase search text,
   which can break case-sensitive YouTube IDs.
@@ -75,7 +75,6 @@ to see the cache, diagnostic, PO Token and cookie options.
 | Metadata handling | Tratamiento de metadatos | Music metadata without inference | Choose how the provider presents titles and artists in search and playback. |
 | Enable YouTube recommendations | Activar recomendaciones de YouTube | On | Use YouTube Mix for similar tracks and continuous playback. |
 | Search YouTube playlists | Buscar listas de reproducción de YouTube | On | Include public playlists when MA requests them. |
-| Playlists in Browse | Listas de reproducción en Explorar | Empty | Add one public YouTube playlist link or `PL` ID per line. |
 | Search results to preload | Resultados que se precargan | 3 | Prepare URLs for 0–5 results. Set to 0 to disable search preloading. |
 | Maximum URL cache duration (minutes) | Duración máxima de la caché de URL (minutos) | 0 | Use YouTube’s expiration with a 10-minute safety margin, or one hour if no expiration is available. Set 1–360 to cap reuse. |
 | YouTube diagnostics (YTDIAG) | Diagnóstico de YouTube (YTDIAG) | Off | Log timings and video IDs at INFO level. |
@@ -117,30 +116,25 @@ Listing never resolves audio URLs. Concurrent requests share the same lookup.
 The provider caches up to eight lists in memory for ten minutes. Refreshing
 the track list in MA requests a new copy.
 
-### My playlists in Browse
+### Saved playlists in Browse
 
-1. Open **Settings → Music sources → YouTube**.
-2. In **Playlists in Browse**, paste one public playlist URL or case-sensitive
-   `PL` ID per line. For example, you can paste the following two lines.
+1. Search for a public playlist and choose a result from **YouTube**.
+2. Open **⋮ → Add to library**.
+3. Go to **Browse → YouTube → Playlists** to open or play it. To remove it
+   from the MA library, choose **⋮ → Remove from library**.
 
-   ```text
-   https://www.youtube.com/playlist?list=PLToXWne2Bk-dvJLnKrrkewRLEguZV1X60
-   PL9BE277911EDE7B26
-   ```
+In Spanish, use **Añadir a la biblioteca** or **Eliminar de la biblioteca**
+and open **Explorar → YouTube → Listas de reproducción**.
 
-3. Save and open **Browse → YouTube → My playlists**. Select a playlist to
-   see its tracks and use the usual playback controls.
+The folder reads the MA library directly and only shows playlists saved
+from this YouTube source. Playlists saved from YouTube Music Free or another
+source stay with that source. Opening the folder makes no YouTube requests.
+Turning off playlist search leaves saved playlists available. These actions
+do not modify your YouTube account.
 
-Everyone with access to this music source can see these shortcuts. The folder
-starts empty. Reorder or remove lines and save to change the shortcuts.
-This leaves the original playlists on YouTube untouched. Playlist search and
-YouTube recommendations can both be off.
-
-The provider uses the first occurrence of each ID in the order you enter it.
-A watch link with a `list` parameter selects the playlist in this field.
-Invalid links, private or unlisted playlists, mixes and unavailable lists
-are skipped. The folder requests up to three previews at a time, limiting
-each extraction to one entry. Opening a playlist loads its full track list.
+If you tested the earlier Browse preview, playlists listed only in its URL
+field are not imported. Save them through **Add to library** to keep them in
+Browse. Playlists already saved in MA appear automatically.
 
 ### YouTube recommendations
 
@@ -283,8 +277,8 @@ from a single-file release will leave the required modules missing.
 | Module | Responsibility |
 |---|---|
 | `__init__.py` | Music Assistant entry point, supported features and translation registration |
-| `provider.py` | Search, media items, stream resolution, caching and preloading |
-| `playlists.py` | Public playlist search, Browse links, previews and lightweight track listings |
+| `provider.py` | Search, library browsing, media items, stream resolution, caching and preloading |
+| `playlists.py` | Public playlist search filter, read-only metadata and lightweight track listings |
 | `config.py` | Settings, defaults and audio format preferences |
 | `extractor.py` | yt-dlp requests, cookie handling and diagnostic timings |
 | `parsers.py` | Video IDs, channel names, titles and audio metadata |
@@ -349,8 +343,8 @@ do not add them together. Video IDs are logged and can reveal listening history.
 - `resolve` includes worker scheduling, yt-dlp setup, extraction and format selection.
 - `yt-dlp.full` times the actual extract_info call for playback, metadata,
   pasted links or search preloading. `yt-dlp.flat` is a search, channel, playlist or mix lookup.
-  Look for `origin=playlist_search` when searching by name, `origin=playlist_preview`
-  when loading Browse previews and `origin=playlist` when loading a full playlist.
+  Look for `origin=playlist_search` when searching by name and `origin=playlist`
+  when loading a playlist from YouTube.
 - `mix` measures a YouTube Mix lookup for a seed video. Check whether
   `origin=prefetch` overlaps `resolve` for the same video ID. An explicit
   request that starts a new lookup uses `origin=similar`.

@@ -5,7 +5,7 @@ uploads show up in the normal MA search. Audio is streamed directly from
 YouTube via yt-dlp (no download). Stream URLs for the top search results are
 resolved in the background, so clicking a result starts almost instantly.
 
-Public playlists can be found by name or saved as shortcuts in Browse.
+Browse shows public YouTube playlists saved in the Music Assistant library.
 Video links in search target individual videos when MA preserves the original ID.
 
 Unofficial: not part of, or endorsed by, Music Assistant, YouTube or Google.

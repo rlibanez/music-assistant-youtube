@@ -15,7 +15,7 @@ from music_assistant_models.enums import ContentType, MediaType
 
 with patch.dict("sys.modules", {
     "music_assistant.controllers.cache": SimpleNamespace(BYPASS_CACHE=ContextVar("bypass", default=False)),
-    "music_assistant.controllers.music.constants": SimpleNamespace(CACHE_CATEGORY_LISTINGS=11),
+    "music_assistant.controllers.music.listing_cache": SimpleNamespace(invalidate_listings=AsyncMock()),
     "music_assistant.helpers.util": SimpleNamespace(install_package=AsyncMock()),
     "music_assistant.models.music_provider": SimpleNamespace(MusicProvider=object),
 }):
@@ -52,7 +52,6 @@ class ProviderTestCase(unittest.IsolatedAsyncioTestCase):
         p.instance_id = p.domain = "youtube"
         p.logger = logging.getLogger("test.youtube")
         p.mass = Mock()
-        p.mass.cache.delete = AsyncMock()
         p.mass.http_session.get.return_value = unittest.mock.MagicMock()
         p.mass.http_session.get.return_value.__aenter__.return_value.status = 200
         entries = await p.get_config_entries()

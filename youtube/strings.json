@@ -4,8 +4,8 @@
   },
   "media": {
     "folder": {
-      "my_playlists": {
-        "name": "My playlists"
+      "playlists": {
+        "name": "Playlists"
       }
     }
   },
@@ -34,11 +34,7 @@
     },
     "youtube_playlists": {
       "label": "Search YouTube playlists",
-      "description": "Include public YouTube playlists in search results. Turn this off to skip the extra search. YouTube Mix recommendations are independent."
-    },
-    "browse_playlists": {
-      "label": "Playlists in Browse",
-      "description": "Paste one public YouTube playlist link or PL identifier per line. Save to see them under Browse → YouTube → My playlists. Everyone with access to this source can see them."
+      "description": "Include public YouTube playlists in search results. Turn this off to skip the extra search. Saved playlists remain available in Browse → YouTube → Playlists. YouTube Mix recommendations are independent."
     },
     "prefetch_count": {
       "label": "Search results to preload",
