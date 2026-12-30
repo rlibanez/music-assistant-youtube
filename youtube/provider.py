@@ -41,7 +41,7 @@ from music_assistant.helpers.util import install_package
 from music_assistant.models.music_provider import MusicProvider, NothingToSync
 
 from . import config, playlists
-from .extractor import YouTubeExtractor, to_netscape
+from .extractor import CHANNEL_FILTER, YouTubeExtractor, to_netscape
 from .parsers import (
     audio_format_from_stream,
     parse_chapters,
@@ -63,6 +63,7 @@ MAX_MIXES = 32
 MIX_TTL = 15 * 60
 MIX_SIZE = 25  # MA 2.11 requests up to 25 similar tracks per seed.
 MIX_FETCH_SIZE = MIX_SIZE + 6  # Allow for the seed, duplicates and unavailable items.
+_CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_-]{22}")
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 PREFETCH_CONCURRENCY = 2
 PREFETCH_DELAY = 1.0
@@ -133,7 +134,7 @@ class YouTubeVideoProvider(MusicProvider):
         self._mixes: dict[str, tuple[float, list[str]]] = {}
         self._mix_requests: dict[str, asyncio.Task[list[str]]] = {}
         self._album_years: dict[str, int] = {}
-        self._artist_names: dict[str, str] = {}
+        self._artist_info: dict[str, tuple[str, str | None]] = {}  # name and avatar URL
         self._prefetch_sem = asyncio.Semaphore(PREFETCH_CONCURRENCY)
         self._search_gen = 0
         if pot_url is None:
@@ -152,14 +153,17 @@ class YouTubeVideoProvider(MusicProvider):
     async def search(
         self, search_query: str, media_types: list[MediaType], limit: int = 5
     ) -> SearchResults:
-        """Run independent video and public playlist searches when MA requests both."""
+        """Search the requested YouTube categories in parallel."""
         result = SearchResults()
         query = search_query.strip()
         videos = MediaType.TRACK in media_types
         lists = MediaType.PLAYLIST in media_types and self.config.get_value(
             config.CONF_PLAYLISTS, True
         )
-        if not query or limit <= 0 or not (videos or lists):
+        channels = MediaType.ARTIST in media_types and self.config.get_value(
+            config.CONF_CHANNELS, True
+        )
+        if not query or limit <= 0 or not (videos or lists or channels):
             return result
         if videos:
             self._search_gen += 1
@@ -171,16 +175,45 @@ class YouTubeVideoProvider(MusicProvider):
                     self.logger.warning("Could not load %s: %s", video_id, type(err).__name__)
             return result
         size = min(limit, 20)
-        if videos and lists:
-            result.tracks, result.playlists = await asyncio.gather(
-                self._search_videos(query, size, self._search_gen),
-                self._search_playlists(query, size),
-            )
-        elif videos:
-            result.tracks = await self._search_videos(query, size, self._search_gen)
-        else:
-            result.playlists = await self._search_playlists(query, size)
+        jobs = {}
+        if videos:
+            jobs["tracks"] = self._search_videos(query, size, self._search_gen)
+        if lists:
+            jobs["playlists"] = self._search_playlists(query, size)
+        if channels:
+            jobs["artists"] = self._search_channels(query, size)
+        for field, items in zip(jobs, await asyncio.gather(*jobs.values()), strict=True):
+            setattr(result, field, items)
         return result
+
+    async def _search_channels(self, query: str, size: int) -> list[Artist]:
+        """Use YouTube's Channels filter, never the uploaders of video results."""
+        url = "https://www.youtube.com/results?" + urlencode(
+            {"search_query": query, "sp": CHANNEL_FILTER}
+        )
+        results: dict[str, Artist] = {}
+        try:
+            async with asyncio.timeout(5):
+                entries = await asyncio.to_thread(self._extractor.flat_extract, url, size)
+            for entry in entries[:size]:
+                if not isinstance(entry, dict) or entry.get("ie_key") not in (None, "YoutubeTab"):
+                    continue
+                key = entry.get("id")
+                if not isinstance(key, str) or not _CHANNEL_ID.fullmatch(key) or key in results:
+                    continue
+                if entry.get("channel_id") not in (None, key):
+                    continue
+                name = entry.get("channel") or entry.get("title")
+                if not isinstance(name, str) or not name.strip():
+                    continue
+                name = name.strip()
+                thumb = select_thumbnail(entry)
+                avatar = thumb.url if thumb else None
+                _remember(self._artist_info, key, (name, avatar), MAX_METADATA)
+                results[key] = self._artist(key, name, avatar)
+        except Exception as err:
+            self.logger.warning("YouTube channel search failed (%s)", type(err).__name__)
+        return list(results.values())
 
     async def _search_videos(self, query: str, size: int, generation: int) -> list[Track]:
         entries = await asyncio.to_thread(self._extractor.flat_extract, f"ytsearch{size}:{query}", size)
@@ -407,7 +440,7 @@ class YouTubeVideoProvider(MusicProvider):
 
     async def get_artist(self, prov_artist_id: str) -> Artist:
         """Get (minimal) artist details: a channel or a parsed artist name."""
-        name = self._artist_names.get(prov_artist_id)
+        name, avatar = self._artist_info.get(prov_artist_id, (None, None))
         if not name and prov_artist_id.startswith("name:"):
             name = prov_artist_id[5:]
         if not name:
@@ -420,13 +453,17 @@ class YouTubeVideoProvider(MusicProvider):
             name = info.get("channel") or info.get("title") or prov_artist_id
             if self._metadata_mode == "auto":
                 name = clean_channel(name)
-            _remember(self._artist_names, prov_artist_id, name, MAX_METADATA)
+            _remember(self._artist_info, prov_artist_id, (name, None), MAX_METADATA)
+        return self._artist(prov_artist_id, name, avatar)
+
+    def _artist(self, prov_artist_id: str, name: str, avatar: str | None) -> Artist:
+        """Use the same identity and provider mapping in search and artist details."""
         url = (
             "https://www.youtube.com/results?" + urlencode({"search_query": name})
             if prov_artist_id.startswith("name:")
             else f"https://www.youtube.com/channel/{prov_artist_id}"
         )
-        return Artist(
+        artist = Artist(
             item_id=prov_artist_id,
             provider=self.instance_id,
             name=name,
@@ -439,6 +476,11 @@ class YouTubeVideoProvider(MusicProvider):
                 )
             },
         )
+        if avatar:
+            artist.metadata.images = UniqueList([MediaItemImage(
+                type=ImageType.THUMB, path=avatar, provider=self.instance_id, remotely_accessible=True,
+            )])
+        return artist
 
     async def get_artist_toptracks(self, prov_artist_id: str) -> list[Track]:
         """Channel uploads, or a search for the artist name."""
@@ -659,7 +701,9 @@ class YouTubeVideoProvider(MusicProvider):
             artist_id = "name:" + name.replace("/", " ")
             if name.casefold() == channel.casefold() and meta.get("channel_id"):
                 artist_id = meta["channel_id"]
-            _remember(self._artist_names, artist_id, name, MAX_METADATA)
+            # Keep channel details obtained from a direct channel search.
+            if artist_id not in self._artist_info:
+                _remember(self._artist_info, artist_id, (name, None), MAX_METADATA)
             track.artists.append(
                 ItemMapping(
                     media_type=MediaType.ARTIST,

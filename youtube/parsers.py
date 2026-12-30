@@ -63,13 +63,19 @@ def _thumbnail_url(value: Any) -> str | None:
     """Accept HTTPS YouTube image URLs, preserving any signed query string."""
     if not isinstance(value, str) or any(c.isspace() for c in value):
         return None
+    # YouTube sometimes omits the scheme on channel avatars.
+    if value.startswith("//"):
+        value = "https:" + value
     try:
         parts = urlsplit(value)
     except ValueError:
         return None
     if (
         parts.scheme == "https"
-        and re.fullmatch(r"[a-z0-9-]+\.ytimg\.com", parts.netloc.lower())
+        and (
+            re.fullmatch(r"[a-z0-9-]+\.ytimg\.com", parts.netloc.lower())
+            or parts.netloc.lower() in {"yt3.ggpht.com", "yt3.googleusercontent.com"}
+        )
         and parts.path
     ):
         return value

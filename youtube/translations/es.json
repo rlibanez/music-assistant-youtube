@@ -25,6 +25,10 @@
       "label": "Activar recomendaciones de YouTube",
       "description": "Usa las mezclas de YouTube para sugerir canciones similares y ofrecer reproducción continua. El proveedor puede precargar una mezcla mientras obtiene los datos de la canción. Music Assistant controla la reproducción automática. Desactiva esta opción para dejar las recomendaciones en manos de otros proveedores."
     },
+    "youtube_channels": {
+      "label": "Buscar canales de YouTube",
+      "description": "Muestra canales públicos de YouTube en Artistas y Todo. También pueden aparecer sellos, festivales u otros canales. Si desactivas la búsqueda, los canales guardados siguen en Explorar."
+    },
     "youtube_playlists": {
       "label": "Buscar listas de reproducción de YouTube",
       "description": "Incluye listas de reproducción públicas de YouTube en los resultados de búsqueda. Desactiva esta opción para evitar la consulta adicional. Las listas guardadas siguen disponibles en Explorar → YouTube → Listas de reproducción. Las recomendaciones de YouTube Mix se configuran por separado."

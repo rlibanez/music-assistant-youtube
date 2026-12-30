@@ -25,6 +25,10 @@
       "label": "Enable YouTube recommendations",
       "description": "Use YouTube Mix for similar tracks and continuous playback. The provider may preload a mix while loading track details. Music Assistant controls autoplay. Turn this off to leave recommendations to other providers."
     },
+    "youtube_channels": {
+      "label": "Search YouTube channels",
+      "description": "Show public YouTube channels in Artists and All. Channels can also be labels, festivals or other uploaders. Disabling search keeps saved channels in Browse."
+    },
     "youtube_playlists": {
       "label": "Search YouTube playlists",
       "description": "Include public YouTube playlists in search results. Turn this off to skip the extra search. Saved playlists remain available in Browse → YouTube → Playlists. YouTube Mix recommendations are independent."

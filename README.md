@@ -5,6 +5,8 @@ fork of [Csaba Rácz’s provider](https://github.com/raczcsaba/ma-youtube-provi
 adds configurable audio selection, URL caching, diagnostics and Spanish translations.
 
 - **Native MA search:** results appear in MA's normal search, in their own "YouTube" section.
+- **YouTube channels** appear in All and Artists. Open a channel to see its uploads
+  or save it to your MA library.
 - **Public playlists** appear in All and Playlists searches by default. Search by name,
   open a playlist and use MA's play, shuffle or queue controls.
 - **Browse → YouTube** shows artists, tracks and playlists saved in Music Assistant.
@@ -74,6 +76,7 @@ to see the cache, diagnostic, PO Token and cookie options.
 | Audio preference | Preferencia de audio | Automatic (bestaudio) | Prefer Opus or Prefer AAC prioritizes that codec when available. Both fall back to automatic selection. |
 | Metadata handling | Tratamiento de metadatos | Music metadata without inference | Choose how the provider presents titles and artists in search and playback. |
 | Enable YouTube recommendations | Activar recomendaciones de YouTube | On | Use YouTube Mix for similar tracks and continuous playback. |
+| Search YouTube channels | Buscar canales de YouTube | On | Include public channels when MA requests artists. |
 | Search YouTube playlists | Buscar listas de reproducción de YouTube | On | Include public playlists when MA requests them. |
 | Search results to preload | Resultados que se precargan | 3 | Prepare URLs for 0–5 results. Set to 0 to disable search preloading. |
 | Maximum URL cache duration (minutes) | Duración máxima de la caché de URL (minutos) | 0 | Use YouTube’s expiration with a 10-minute safety margin, or one hour if no expiration is available. Set 1–360 to cap reuse. |
@@ -87,6 +90,24 @@ and 1,024 entries each for videos and artists in memory, evicting the oldest
 writes first. Music Assistant maintains its own cache. The provider streams
 audio on demand and leaves pause behavior to MA.
 
+### Find YouTube channels
+
+Search by name in **Artists** or **All** (**Artistas** or **Todo**). Select
+**YouTube** under **Sources** to narrow the results. Try `Metallica` or
+`ARTE Concert`. YouTube channels can belong to performers, labels, broadcasters
+or other uploaders. The provider keeps the channel name and ID, so you can
+distinguish `Metallica` from `Metallica - Topic`. See [YouTube channels and artist
+identification](#youtube-channels-and-artist-identification) before saving a channel.
+
+Open a channel to see up to 25 recent uploads. Use **⋮ → Add to library** to
+save the channel under **Browse → YouTube → Artists**. Searching alone does
+not save channels or change how the provider credits artists on videos.
+
+**Search YouTube channels** is on by default. It runs one anonymous lookup
+in parallel with other requested categories, with a five-second timeout and
+up to 20 results. It does not preload audio. Turning it off skips this lookup
+and leaves saved channels accessible. MA may still show cached results.
+
 ### Public YouTube playlists
 
 Search for a name such as `Alcest Kodama` in **All** or **Playlists**. Look for
@@ -95,7 +116,7 @@ whole list, play a single track or add selections to the queue. MA manages
 these actions. Videos keep their original order, including repeated entries.
 
 **Search YouTube playlists** defaults to on, including existing installations.
-When MA requests both tracks and playlists, the two searches run in parallel,
+When MA requests tracks and playlists, their searches run in parallel,
 with up to 20 results of each type. The provider waits up to five seconds for
 playlist search. If that lookup fails, video results are still available.
 Turn the setting off to skip playlist searches. Already known playlists remain
@@ -312,7 +333,7 @@ URLs, cancellation, and compatibility with older yt-dlp versions.
 ## How it works
 | Step | What happens |
 |---|---|
-| Search | Flat video search (`ytsearchN:`) and a separate playlist search when requested. Neither resolves audio. |
+| Search | Flat video search (`ytsearchN:`) and separate channel and playlist searches when requested. These lookups do not resolve audio. |
 | Prefetch | Stream URLs for the top 3 results by default are resolved 1 s after the last search. Search-as-you-type only prefetches the newest query. |
 | Play | Uses the cached stream URL if it's still valid, otherwise resolves one (about 1.5–4.5 s). By default, this fork uses yt-dlp’s `bestaudio` selector and reports the selected codec, bitrate, sample rate and channel count when available. |
 | Titles | With inference enabled, splits `Artist - Title (Official Video)` into artist and title, removes common junk tags, and falls back to the channel name. |
@@ -340,6 +361,22 @@ timestamp is missing or invalid, or the remaining delay exceeds 45 seconds.
 - Live streams and upcoming premieres are skipped.
 - HTTP 403 errors can still occur if YouTube refuses the URL for another reason
   or the provider has no usable start time.
+
+### YouTube channels and artist identification
+
+> [!WARNING]
+> Music Assistant treats saved YouTube channels as artists. A broadcaster such
+> as **ARTE Concert** or a label such as **Napalm Records** can therefore appear
+> in your **Artists** library even when someone else performs the music.
+
+MA may group a YouTube channel with an artist of the same name from another
+provider. Check the provider icons on the artist page before selecting
+**Add to library**. If MA has linked several sources, the saved artist may
+appear in each provider’s **Artists** folder in Browse.
+
+Turning off **Search YouTube channels** only skips channel searches. It leaves
+saved artists and their links intact. Depending on your [metadata settings](#music-metadata)
+and the credits available, a video may still show its channel as the artist.
 
 ## License
 [Apache-2.0](LICENSE), the same license as Music Assistant. See [NOTICE](NOTICE) for attributions.
@@ -371,7 +408,7 @@ do not add them together. Video IDs are logged and can reveal listening history.
 - `resolve` includes worker scheduling, yt-dlp setup, extraction and format selection.
 - `yt-dlp.full` times the actual extract_info call for playback, metadata,
   pasted links or search preloading. `yt-dlp.flat` is a search, channel, playlist or mix lookup.
-  Look for `origin=playlist_search` when searching by name and `origin=playlist`
+  Look for `origin=channel_search` for channels, `origin=playlist_search` for playlists and `origin=playlist`
   when loading a playlist from YouTube.
 - `mix` measures a YouTube Mix lookup for a seed video. Check whether
   `origin=prefetch` overlaps `resolve` for the same video ID. An explicit

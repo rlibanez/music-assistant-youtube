@@ -12,10 +12,12 @@ from dataclasses import dataclass
 from io import StringIO
 from itertools import count
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from music_assistant_models.errors import MediaNotFoundError, UnplayableMediaError
 
 _EVENT_IDS = count(1)
+CHANNEL_FILTER = "EgIQAg=="
 
 
 def to_netscape(cookie: str) -> str:
@@ -88,12 +90,13 @@ class YouTubeExtractor:
         if "&list=RD" in src:
             origin = "mix"
         elif src.startswith("https://www.youtube.com/results?"):
-            origin = "playlist_search"
+            filters = parse_qs(urlsplit(src).query)
+            origin = "channel_search" if filters.get("sp") == [CHANNEL_FILTER] else "playlist_search"
             opts.update(socket_timeout=4, extractor_retries=0)
         elif src.startswith("https://www.youtube.com/playlist?"):
             origin = "playlist"
-        if origin in ("playlist_search", "playlist"):
-            # Never expose account playlists, even when playback uses a cookie.
+        if origin in ("channel_search", "playlist_search", "playlist"):
+            # Public lookups must not use a playback cookie.
             opts.pop("cookiefile", None)
         with self._yt_dlp.YoutubeDL(opts) as ydl:
             try:
