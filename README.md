@@ -7,8 +7,8 @@ adds configurable audio selection, URL caching, diagnostics and Spanish translat
 - **Native MA search:** results appear in MA's normal search, in their own "YouTube" section.
 - **Public playlists** appear in All and Playlists searches by default. Search by name,
   open a playlist and use MA's play, shuffle or queue controls.
-- **Browse → YouTube → Playlists** shows playlists you save to the Music Assistant
-  library from this provider.
+- **Browse → YouTube** shows artists, tracks and playlists saved in Music Assistant.
+  No YouTube sign-in is required.
 - **Video links** (`watch`, `youtu.be`, `shorts`, `music.youtube.com`) open the video if
   the search client and server preserve its ID. MA 2.11.3 can lowercase search text,
   which can break case-sensitive YouTube IDs.
@@ -21,7 +21,7 @@ adds configurable audio selection, URL caching, diagnostics and Spanish translat
 - **Artist view:** the channel's uploads, or a search for the artist name parsed from the video title.
 - **Optional PO Token server:** off by default. Some videos may require authentication.
 
-This fork targets Music Assistant **2.11.3**.
+This fork targets Music Assistant **2.11.3** and is marked **Beta** in the Marketplace.
 
 > **Disclaimer.** This project is not affiliated with, endorsed by, or supported by Music Assistant, YouTube or
 > Google. It contains no YouTube code or content. Playback relies on [yt-dlp](https://github.com/yt-dlp/yt-dlp)
@@ -116,21 +116,24 @@ Listing never resolves audio URLs. Concurrent requests share the same lookup.
 The provider caches up to eight lists in memory for ten minutes. Refreshing
 the track list in MA requests a new copy.
 
-### Saved playlists in Browse
+### Browse the Music Assistant library
 
-1. Search for a public playlist and choose a result from **YouTube**.
-2. Open **⋮ → Add to library**.
-3. Go to **Browse → YouTube → Playlists** to open or play it. To remove it
-   from the MA library, choose **⋮ → Remove from library**.
+Open **Browse → YouTube** (**Explorar → YouTube** in Spanish). Music Assistant
+provides the **Artists**, **Tracks** and **Playlists** folders (**Artistas**,
+**Canciones** and **Listas de reproducción**). Each folder shows items saved
+to the local MA library from this YouTube source. MA handles sorting and paging.
 
-In Spanish, use **Añadir a la biblioteca** or **Eliminar de la biblioteca**
-and open **Explorar → YouTube → Listas de reproducción**.
+Use **⋮ → Add to library** (**Añadir a la biblioteca**) on a YouTube item.
+For example, save a public playlist from search and open it under **Playlists**.
+It stays available if you disable playlist search. Use **⋮ → Remove from library**
+(**Eliminar de la biblioteca**) to remove it. Favorites and listening history
+remain available in MA's usual views.
 
-The folder reads the MA library directly and only shows playlists saved
-from this YouTube source. Playlists saved from YouTube Music Free or another
-source stay with that source. Opening the folder makes no YouTube requests.
-Turning off playlist search leaves saved playlists available. These actions
-do not modify your YouTube account.
+MA may display synchronization settings for these folders. The provider skips
+both manual and scheduled account syncs, even when a cookie is configured for
+yt-dlp. MA keeps your saved items and favorites when you select **Sync now**.
+Library changes stay in MA. Opening a playlist or playing a track can still
+contact YouTube.
 
 If you tested the earlier Browse preview, playlists listed only in its URL
 field are not imported. Save them through **Add to library** to keep them in
@@ -190,8 +193,8 @@ separately. Turn the switch off to disable the integration.
 
 The provider registers its strings at setup for Docker bind mounts. MA resolves
 the description, labels, help text and audio preference titles for each client.
-MA supplies shared controls such as log level. Changing language keeps the
-same configuration keys and saved values.
+MA supplies the standard Browse folder names and shared controls such as log
+level. Changing language keeps the same configuration keys and saved values.
 
 To add a language, copy `youtube/strings.json` to `youtube/translations/<locale>.json`
 using a locale supported by MA. Translate the text values only. Keep the keys,
@@ -277,7 +280,7 @@ from a single-file release will leave the required modules missing.
 | Module | Responsibility |
 |---|---|
 | `__init__.py` | Music Assistant entry point, supported features and translation registration |
-| `provider.py` | Search, library browsing, media items, stream resolution, caching and preloading |
+| `provider.py` | Search, local library support, media items, stream resolution, caching and preloading |
 | `playlists.py` | Public playlist search filter, read-only metadata and lightweight track listings |
 | `config.py` | Settings, defaults and audio format preferences |
 | `extractor.py` | yt-dlp requests, cookie handling and diagnostic timings |
@@ -301,7 +304,8 @@ python -m unittest discover -s tests -v
 The pinned dependencies apply only to tests. The suite uses the real yt-dlp
 format selector and Music Assistant models with simulated server and network
 responses. It runs offline after installation and needs no YouTube credentials.
-It also checks English and Spanish settings and the fallback for other languages.
+Tests cover English and Spanish settings, translation fallback, native Browse
+capabilities, empty folders and the sync guard with and without a cookie.
 Stream timing tests use a simulated clock to cover preloading, cached and fresh
 URLs, cancellation, and compatibility with older yt-dlp versions.
 

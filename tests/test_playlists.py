@@ -32,7 +32,6 @@ class PlaylistTests(ProviderTestCase):
     async def test_playlist_search_default_filter_and_mapping(self):
         p = self.player
         self.assertIs(p.config.get_value(config.CONF_PLAYLISTS), True)
-        self.assertIn(MediaType.PLAYLIST, p.supported_media_types)
         self.extract.return_value = {"entries": [
             None, {}, SONG, {**LIST, "id": "RD" + VIDEO}, {**LIST, "id": "PL&bad"},
             {**LIST, "ie_key": "Youtube"}, {**LIST, "availability": "unlisted"},

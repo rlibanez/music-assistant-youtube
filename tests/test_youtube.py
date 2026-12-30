@@ -11,13 +11,19 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import yt_dlp
 from music_assistant_models.config_entries import ProviderConfig
-from music_assistant_models.enums import ContentType, MediaType
+from music_assistant_models.enums import ContentType, MediaType, ProviderStage
+
+
+class NothingToSync(Exception):
+    """Stand-in for the server's sync skip signal."""
+
 
 with patch.dict("sys.modules", {
     "music_assistant.controllers.cache": SimpleNamespace(BYPASS_CACHE=ContextVar("bypass", default=False)),
-    "music_assistant.controllers.music.listing_cache": SimpleNamespace(invalidate_listings=AsyncMock()),
     "music_assistant.helpers.util": SimpleNamespace(install_package=AsyncMock()),
-    "music_assistant.models.music_provider": SimpleNamespace(MusicProvider=object),
+    "music_assistant.models.music_provider": SimpleNamespace(
+        MusicProvider=object, NothingToSync=NothingToSync,
+    ),
 }):
     import youtube as yt
     from youtube import config, parsers, provider as provider_module
@@ -753,6 +759,7 @@ class ProviderTests(ProviderTestCase):
         root = Path(yt.__file__).parent
         manifest = ProviderManifest.from_json((root / "manifest.json").read_text())
         self.assertEqual(manifest.name, "YouTube")
+        self.assertEqual(manifest.stage, ProviderStage.BETA)
         self.assertEqual(manifest.domain, "youtube")
         mass = AsyncMock()
         with patch.object(yt, "YouTubeVideoProvider"):

@@ -2,13 +2,6 @@
   "manifest": {
     "description": "Stream audio from YouTube videos."
   },
-  "media": {
-    "folder": {
-      "playlists": {
-        "name": "Playlists"
-      }
-    }
-  },
   "config_entries": {
     "audio_preference": {
       "label": "Audio preference",
@@ -58,7 +51,7 @@
     },
     "cookie": {
       "label": "YouTube cookie (optional)",
-      "description": "Leave this blank unless you need to sign in. Keep your session cookie private."
+      "description": "Leave blank unless yt-dlp needs to sign in. This cookie does not enable library sync with YouTube. Keep it private."
     }
   }
 }

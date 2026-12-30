@@ -1,7 +1,7 @@
 {
   "type": "music",
   "domain": "youtube",
-  "stage": "experimental",
+  "stage": "beta",
   "name": "YouTube",
   "description": "Stream audio from YouTube videos.",
   "codeowners": ["@rlibanez"],

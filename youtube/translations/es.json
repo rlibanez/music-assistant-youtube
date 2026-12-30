@@ -2,13 +2,6 @@
   "manifest": {
     "description": "Reproduce el audio de vídeos de YouTube."
   },
-  "media": {
-    "folder": {
-      "playlists": {
-        "name": "Listas de reproducción"
-      }
-    }
-  },
   "config_entries": {
     "audio_preference": {
       "label": "Preferencia de audio",
@@ -58,7 +51,7 @@
     },
     "cookie": {
       "label": "Cookie de YouTube (opcional)",
-      "description": "Deja el campo vacío salvo que necesites iniciar sesión. Mantén en privado tu cookie de sesión."
+      "description": "Deja el campo vacío salvo que yt-dlp necesite iniciar sesión. Esta cookie no activa la sincronización de la biblioteca con YouTube. Mantenla en privado."
     }
   }
 }

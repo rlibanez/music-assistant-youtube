@@ -5,7 +5,7 @@ uploads show up in the normal MA search. Audio is streamed directly from
 YouTube via yt-dlp (no download). Stream URLs for the top search results are
 resolved in the background, so clicking a result starts almost instantly.
 
-Browse shows public YouTube playlists saved in the Music Assistant library.
+Music Assistant handles Browse for locally saved YouTube artists, tracks and playlists.
 Video links in search target individual videos when MA preserves the original ID.
 
 Unofficial: not part of, or endorsed by, Music Assistant, YouTube or Google.
@@ -33,6 +33,10 @@ if TYPE_CHECKING:
 SUPPORTED_FEATURES = {
     ProviderFeature.SEARCH,
     ProviderFeature.BROWSE,
+    # Native Browse folders. Library changes stay in Music Assistant.
+    ProviderFeature.LIBRARY_ARTISTS,
+    ProviderFeature.LIBRARY_TRACKS,
+    ProviderFeature.LIBRARY_PLAYLISTS,
     ProviderFeature.ARTIST_TOPTRACKS,
 }
 
