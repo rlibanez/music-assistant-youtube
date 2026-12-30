@@ -92,10 +92,11 @@ class YouTubeExtractor:
         elif src.startswith("https://www.youtube.com/results?"):
             filters = parse_qs(urlsplit(src).query)
             origin = "channel_search" if filters.get("sp") == [CHANNEL_FILTER] else "playlist_search"
-            opts.update(socket_timeout=4, extractor_retries=0)
         elif src.startswith("https://www.youtube.com/playlist?"):
             origin = "playlist"
-        if origin in ("channel_search", "playlist_search", "playlist"):
+        if origin in ("channel", "channel_search", "playlist_search"):
+            opts.update(socket_timeout=4, extractor_retries=0)
+        if origin in ("channel", "channel_search", "playlist_search", "playlist"):
             # Public lookups must not use a playback cookie.
             opts.pop("cookiefile", None)
         with self._yt_dlp.YoutubeDL(opts) as ydl:

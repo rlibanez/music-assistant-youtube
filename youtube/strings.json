@@ -27,7 +27,7 @@
     },
     "youtube_channels": {
       "label": "Search YouTube channels",
-      "description": "Show public YouTube channels in Artists and All. Channels can also be labels, festivals or other uploaders. Disabling search keeps saved channels in Browse."
+      "description": "Show public YouTube channels in Artists and All, including labels and festivals. Open a channel to see its description, artwork and recent videos when available. Turning off search keeps saved channels accessible in Browse."
     },
     "youtube_playlists": {
       "label": "Search YouTube playlists",

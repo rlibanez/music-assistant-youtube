@@ -18,8 +18,19 @@ class NothingToSync(Exception):
     """Stand-in for the server's sync skip signal."""
 
 
+def use_cache(expiration, **options):
+    """Expose the cache contract while running the provider body on every call."""
+    def decorate(method):
+        method.cache_options = {"expiration": expiration, **options}
+        return method
+
+    return decorate
+
+
 with patch.dict("sys.modules", {
-    "music_assistant.controllers.cache": SimpleNamespace(BYPASS_CACHE=ContextVar("bypass", default=False)),
+    "music_assistant.controllers.cache": SimpleNamespace(
+        BYPASS_CACHE=ContextVar("bypass", default=False), use_cache=use_cache,
+    ),
     "music_assistant.helpers.util": SimpleNamespace(install_package=AsyncMock()),
     "music_assistant.models.music_provider": SimpleNamespace(
         MusicProvider=object, NothingToSync=NothingToSync,

@@ -27,7 +27,7 @@
     },
     "youtube_channels": {
       "label": "Buscar canales de YouTube",
-      "description": "Muestra canales públicos de YouTube en Artistas y Todo. También pueden aparecer sellos, festivales u otros canales. Si desactivas la búsqueda, los canales guardados siguen en Explorar."
+      "description": "Muestra canales públicos de YouTube en Artistas y Todo, incluidos sellos y festivales. Abre un canal para ver su descripción, imágenes y vídeos recientes cuando estén disponibles. Si desactivas la búsqueda, los canales guardados siguen en Explorar."
     },
     "youtube_playlists": {
       "label": "Buscar listas de reproducción de YouTube",

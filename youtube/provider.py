@@ -36,7 +36,7 @@ from music_assistant_models.media_items import (
 )
 from music_assistant_models.streamdetails import StreamDetails
 
-from music_assistant.controllers.cache import BYPASS_CACHE
+from music_assistant.controllers.cache import BYPASS_CACHE, use_cache
 from music_assistant.helpers.util import install_package
 from music_assistant.models.music_provider import MusicProvider, NothingToSync
 
@@ -44,6 +44,7 @@ from . import config, playlists
 from .extractor import CHANNEL_FILTER, YouTubeExtractor, to_netscape
 from .parsers import (
     audio_format_from_stream,
+    channel_artwork,
     parse_chapters,
     parse_date,
     clean_channel,
@@ -57,6 +58,8 @@ from .parsers import (
 PO_TOKEN_PLUGIN = "bgutil-ytdlp-pot-provider"
 MAX_STREAMS = 128
 MAX_METADATA = 1024
+CHANNEL_TTL = 30 * 60
+CHANNEL_UPLOADS = 25
 MAX_PLAYLISTS = 8
 PLAYLIST_TTL = 10 * 60
 MAX_MIXES = 32
@@ -438,25 +441,88 @@ class YouTubeVideoProvider(MusicProvider):
         """A credited album has no YouTube playlist ID or reliable track list."""
         return []
 
+    @use_cache(CHANNEL_TTL, cache_none=False)
+    async def _channel_page(self, channel_id: str) -> dict[str, Any] | None:
+        """Share one anonymous /videos lookup between the artist and its uploads."""
+        try:
+            async with asyncio.timeout(5):
+                info = await asyncio.to_thread(
+                    self._extractor.flat_extract,
+                    f"https://www.youtube.com/channel/{channel_id}/videos",
+                    CHANNEL_UPLOADS,
+                    True,
+                )
+        except Exception as err:
+            self.logger.warning("YouTube channel lookup failed (%s)", type(err).__name__)
+            return None
+        if not isinstance(info, dict) or not info:
+            return None
+        if any(info.get(k) not in (None, channel_id) for k in ("id", "channel_id")):
+            return None
+        name = info.get("channel") or info.get("title")
+        name = name.strip() if isinstance(name, str) else ""
+        description = info.get("description")
+        uploads = self._channel_uploads(info.get("entries"), channel_id, name)
+        if not name and not uploads:
+            return None
+        return {
+            "name": name,
+            "description": description.strip() if isinstance(description, str) else None,
+            "uploads": uploads,
+            **channel_artwork(info),
+        }
+
+    @staticmethod
+    def _channel_uploads(entries: Any, channel_id: str, name: str) -> list[dict[str, Any]]:
+        """Cache only public display fields, never full yt-dlp responses or stream URLs."""
+        if not isinstance(entries, list):
+            return []
+        uploads = []
+        for row in entries[:CHANNEL_UPLOADS]:
+            if not isinstance(row, dict):
+                continue
+            key = row.get("id")
+            if not isinstance(key, str) or not _VIDEO_ID.fullmatch(key):
+                continue
+            if row.get("is_live") or row.get("live_status") in ("is_live", "is_upcoming"):
+                continue
+            if row.get("availability") not in (None, "public", "unlisted"):
+                continue
+            entry = {k: row[k] for k in (
+                "id", "title", "duration", "channel", "channel_id", "uploader",
+                "track", "artist", "artists", "album", "album_artist", "release_year",
+            ) if k in row}
+            # Flat /videos rows often omit their parent channel entirely.
+            if name and not any(entry.get(k) for k in ("channel", "uploader", "channel_id")):
+                entry.update(channel=name, channel_id=channel_id)
+            if thumb := select_thumbnail(row):
+                entry["thumbnail"] = thumb.url
+            uploads.append(entry)
+        return uploads
+
     async def get_artist(self, prov_artist_id: str) -> Artist:
-        """Get (minimal) artist details: a channel or a parsed artist name."""
+        """Enrich real channels even when a track or search already supplied a name."""
         name, avatar = self._artist_info.get(prov_artist_id, (None, None))
-        if not name and prov_artist_id.startswith("name:"):
-            name = prov_artist_id[5:]
-        if not name:
-            info = await asyncio.to_thread(
-                self._extractor.flat_extract,
-                f"https://www.youtube.com/channel/{prov_artist_id}/videos",
-                1,
-                True,
-            )
-            name = info.get("channel") or info.get("title") or prov_artist_id
+        if prov_artist_id.startswith("name:"):
+            return self._artist(prov_artist_id, name or prov_artist_id[5:], avatar)
+        page = (
+            await self._channel_page(prov_artist_id)
+            if _CHANNEL_ID.fullmatch(prov_artist_id) else None
+        )
+        if not page:
+            return self._artist(prov_artist_id, name or prov_artist_id, avatar)
+        if not name and page["name"]:
+            name = page["name"]
             if self._metadata_mode == "auto":
                 name = clean_channel(name)
-            _remember(self._artist_info, prov_artist_id, (name, None), MAX_METADATA)
-        return self._artist(prov_artist_id, name, avatar)
+        avatar = page["avatar"] or avatar
+        if name:
+            _remember(self._artist_info, prov_artist_id, (name, avatar), MAX_METADATA)
+        return self._artist(prov_artist_id, name or prov_artist_id, avatar, page)
 
-    def _artist(self, prov_artist_id: str, name: str, avatar: str | None) -> Artist:
+    def _artist(
+        self, prov_artist_id: str, name: str, avatar: str | None, page: dict | None = None
+    ) -> Artist:
         """Use the same identity and provider mapping in search and artist details."""
         url = (
             "https://www.youtube.com/results?" + urlencode({"search_query": name})
@@ -476,20 +542,30 @@ class YouTubeVideoProvider(MusicProvider):
                 )
             },
         )
-        if avatar:
-            artist.metadata.images = UniqueList([MediaItemImage(
-                type=ImageType.THUMB, path=avatar, provider=self.instance_id, remotely_accessible=True,
-            )])
+        if _CHANNEL_ID.fullmatch(prov_artist_id):
+            artist.metadata.links = {MediaItemLink(type=LinkType.YOUTUBE, url=url)}
+        images = {ImageType.THUMB: avatar}
+        if page:
+            artist.metadata.description = page["description"] or None
+            images[ImageType.BANNER] = page["banner"]
+            images[ImageType.FANART] = page["background"]
+        artist.metadata.images = UniqueList([
+            MediaItemImage(type=kind, path=path, provider=self.instance_id, remotely_accessible=True)
+            for kind, path in images.items() if path
+        ])
         return artist
 
     async def get_artist_toptracks(self, prov_artist_id: str) -> list[Track]:
         """Channel uploads, or a search for the artist name."""
         if prov_artist_id.startswith("name:"):
-            src = f"ytsearch20:{prov_artist_id[5:]}"
-        else:
-            src = f"https://www.youtube.com/channel/{prov_artist_id}/videos"
-        entries = await asyncio.to_thread(self._extractor.flat_extract, src, 25)
-        return self._tracks_from_entries(entries)
+            entries = await asyncio.to_thread(
+                self._extractor.flat_extract, f"ytsearch20:{prov_artist_id[5:]}", CHANNEL_UPLOADS
+            )
+            return self._tracks_from_entries(entries)
+        if not _CHANNEL_ID.fullmatch(prov_artist_id):
+            return []
+        page = await self._channel_page(prov_artist_id)
+        return self._tracks_from_entries(page["uploads"]) if page else []
 
     # ------------------------------------------------------------- streaming
 

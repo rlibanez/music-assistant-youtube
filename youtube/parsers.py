@@ -82,6 +82,14 @@ def _thumbnail_url(value: Any) -> str | None:
     return None
 
 
+def _image_size(image: dict[str, Any]) -> tuple[int, int]:
+    try:
+        width, height = int(image["width"]), int(image["height"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return 0, 0
+    return (width, height) if width > 0 and height > 0 else (0, 0)
+
+
 def select_thumbnail(info: dict[str, Any], previous: Thumbnail | None = None) -> Thumbnail | None:
     """Prefer the largest measured image. yt-dlp also lists unverified, unsized URLs."""
     best = previous
@@ -97,16 +105,45 @@ def select_thumbnail(info: dict[str, Any], previous: Thumbnail | None = None) ->
         url = _thumbnail_url(image.get("url"))
         if not url:
             continue
-        try:
-            width, height = int(image["width"]), int(image["height"])
-        except (KeyError, TypeError, ValueError, OverflowError):
-            continue
-        if width <= 0 or height <= 0:
+        width, height = _image_size(image)
+        if not width:
             continue
         pixels = width * height
         if best is None or pixels > best.pixels or (pixels == best.pixels and url == primary):
             best = Thumbnail(pixels, url)
     return best
+
+
+def channel_artwork(info: dict[str, Any]) -> dict[str, str | None]:
+    """Keep the square channel icon separate from YouTube's wide banner crops."""
+    avatar = banner = background = None
+    icon_size = banner_size = 0
+    images = info.get("thumbnails")
+    if not isinstance(images, (list, tuple)):
+        images = ()
+    for image in images:
+        if not isinstance(image, dict):
+            continue
+        url = _thumbnail_url(image.get("url"))
+        if not url:
+            continue
+        # yt-dlp labels the original images but reports no dimensions for them.
+        if image.get("id") == "banner_uncropped":
+            background = url
+            continue
+        if image.get("id") == "avatar_uncropped":
+            avatar = avatar or url
+            continue
+        width, height = _image_size(image)
+        if width == height and width > icon_size:
+            avatar, icon_size = url, width
+        elif width > height and width * height > banner_size:
+            banner, banner_size = url, width * height
+    return {
+        "avatar": avatar,
+        "banner": banner or background,
+        "background": background or banner,
+    }
 
 
 def extract_video_id(text: str) -> str | None:

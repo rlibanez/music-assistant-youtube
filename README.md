@@ -20,7 +20,8 @@ adds configurable audio selection, URL caching, diagnostics and Spanish translat
   image adds no network requests.
 - **Similar tracks** come from YouTube Mix by default. Music Assistant controls autoplay.
 - **Preloading** prepares the stream addresses of the first three results by default.
-- **Artist view:** the channel's uploads, or a search for the artist name parsed from the video title.
+- **Artist view:** public channel artwork, description, a YouTube link and up to 25 recent
+  uploads when available. Artists identified only by name still use a video search.
 - **Optional PO Token server:** off by default. Some videos may require authentication.
 
 This fork targets Music Assistant **2.11.3** and is marked **Beta** in the Marketplace.
@@ -99,14 +100,33 @@ or other uploaders. The provider keeps the channel name and ID, so you can
 distinguish `Metallica` from `Metallica - Topic`. See [YouTube channels and artist
 identification](#youtube-channels-and-artist-identification) before saving a channel.
 
-Open a channel to see up to 25 recent uploads. Use **⋮ → Add to library** to
-save the channel under **Browse → YouTube → Artists**. Searching alone does
+Use **⋮ → Add to library** to save the channel under **Browse → YouTube → Artists**.
+Searching alone does
 not save channels or change how the provider credits artists on videos.
 
 **Search YouTube channels** is on by default. It runs one anonymous lookup
 in parallel with other requested categories, with a five-second timeout and
 up to 20 results. It does not preload audio. Turning it off skips this lookup
 and leaves saved channels accessible. MA may still show cached results.
+
+### Channel details
+
+Open a channel from search, a track or **Browse → YouTube → Artists**. When MA
+requests a channel by its YouTube ID, the provider supplies its public description,
+avatar, banner, background and a link to YouTube where available. The MA client
+chooses which images to display. A channel can have artwork without a description.
+The **Top tracks** section lists up to 25 recent uploads in YouTube order.
+
+The channel page and uploads share a single anonymous, lightweight lookup of the
+channel's Videos tab. MA caches the public display data for 30 minutes. A refresh
+that bypasses MA's cache requests a fresh copy. If the lookup fails or times out
+after five seconds, the provider keeps any known name and avatar and can retry
+on the next request. Searching for channels and resolving audio do not fetch
+channel pages.
+
+Credits identified only by name (`name:`) keep their existing search results.
+The provider never assigns another channel's images or description by matching
+names. This feature leaves existing MA library entries and favorites untouched.
 
 ### Public YouTube playlists
 
@@ -326,7 +346,9 @@ The pinned dependencies apply only to tests. The suite uses the real yt-dlp
 format selector and Music Assistant models with simulated server and network
 responses. It runs offline after installation and needs no YouTube credentials.
 Tests cover English and Spanish settings, translation fallback, native Browse
-capabilities, empty folders and the sync guard with and without a cookie.
+capabilities, empty folders and the sync guard with and without a cookie. Channel
+tests cover artwork selection, missing metadata, anonymous requests, failures
+and separation of artist credits from uploader details.
 Stream timing tests use a simulated clock to cover preloading, cached and fresh
 URLs, cancellation, and compatibility with older yt-dlp versions.
 
@@ -408,7 +430,8 @@ do not add them together. Video IDs are logged and can reveal listening history.
 - `resolve` includes worker scheduling, yt-dlp setup, extraction and format selection.
 - `yt-dlp.full` times the actual extract_info call for playback, metadata,
   pasted links or search preloading. `yt-dlp.flat` is a search, channel, playlist or mix lookup.
-  Look for `origin=channel_search` for channels, `origin=playlist_search` for playlists and `origin=playlist`
+  Look for `origin=channel_search` for channel searches, `origin=channel` for channel
+  pages and uploads, `origin=playlist_search` for playlists and `origin=playlist`
   when loading a playlist from YouTube.
 - `mix` measures a YouTube Mix lookup for a seed video. Check whether
   `origin=prefetch` overlaps `resolve` for the same video ID. An explicit
